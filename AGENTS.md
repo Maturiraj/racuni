@@ -6,7 +6,7 @@ Ovo je modul aplikacije Maturiraj. Paketi, okvir i zaključane verzije modula su
 
 ## Opseg
 
-- Mape: `app/api/session/`, `app/auth/`, `app/login/`, `app/nova-lozinka/`, `app/prijava/`, `app/zaboravljena-lozinka/`.
+- Mape: `app/api/account/`, `app/api/family/`, `app/api/session/`, `app/auth/`, `app/login/`, `app/nova-lozinka/`, `app/obitelj/`, `app/odabir-uloge/`, `app/prijava/`, `app/racun/`, `app/zaboravljena-lozinka/`, `components/auth/`, `components/obitelj/`, `lib/auth/`, `lib/family/`.
 - Pojedinačne datoteke: `lib/hooks/useAuth.js`.
 - Uvoz `@/...` može voditi u drugi modul. Vlasnika pokazuje `../app/integration/ownership.json`, a tuđu datoteku mijenjaj u njezinu repozitoriju.
 - Prijava i sesije traže neovisan pregled prije PR-a.
