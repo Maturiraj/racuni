@@ -39,7 +39,7 @@ export async function GET(request) {
     console.error('Stripe session error:', error)
 
     return NextResponse.json(
-      { error: error?.message || 'Greška pri dohvaćanju sessiona' },
+      { error: 'Greška pri dohvaćanju sessiona' },
       { status: 500 }
     )
   }
