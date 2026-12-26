@@ -14,12 +14,15 @@ export async function POST(request) {
   }
 
   const code = newCode()
-  const { data: issued, error } = await db.rpc('issue_account_deletion_code', { p_user_id: user.id, p_code_hash: hashCode(user.id, code) })
+  const { data: status, error } = await db.rpc('issue_account_deletion_code', { p_user_id: user.id, p_code_hash: hashCode(user.id, code) })
   if (error) {
     console.error('[account] kod:', error.message)
     return fail(500, 'ERROR', 'Kod nije moguće izdati. Pokušaj ponovno.')
   }
-  if (!issued) return fail(429, 'CODE_LIMITED', 'Kod je već poslan. Novi možeš zatražiti nakon minute, najviše pet puta dnevno.')
+  if (status === 'email_changed') {
+    return fail(403, 'EMAIL_CHANGED', 'Email računa promijenjen je u zadnja 24 sata. Radi sigurnosti brisanje je moguće tek nakon toga. Ništa nije obrisano.')
+  }
+  if (status !== 'send') return fail(429, 'CODE_LIMITED', 'Kod je već poslan. Novi možeš zatražiti nakon minute, najviše pet puta dnevno.')
   if (!await sendDeletionCode(user.email, code)) {
     return fail(502, 'CODE_NOT_SENT', 'Slanje koda nije potvrđeno. Provjeri email ili zatraži novi kod za minutu.')
   }

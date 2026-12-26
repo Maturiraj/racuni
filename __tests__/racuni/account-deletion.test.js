@@ -55,7 +55,7 @@ beforeEach(() => {
   order = []
   rpc = vi.fn(async (name, args) => {
     order.push(name)
-    if (name === 'issue_account_deletion_code') return { data: true, error: null }
+    if (name === 'issue_account_deletion_code') return { data: 'send', error: null }
     return { data: args.p_code_hash === hashCode(ID, '123456') && args.p_user_id === ID ? 'ok' : 'wrong', error: null }
   })
   deleteUser = vi.fn(async () => { order.push('delete'); return { data: {}, error: null } })
@@ -155,7 +155,11 @@ describe('kod s emaila', () => {
       expect((await send()).code).toBe('REAUTH_REQUIRED')
       session(); database([row()]); stripe({ subs: { cus_1: [active] } })
       expect((await send()).code).toBe('SUBSCRIPTION_ACTIVE')
-      database(); stripe(); rpc.mockResolvedValue({ data: false, error: null })
+      database(); stripe(); rpc.mockResolvedValue({ data: 'limited', error: null })
+      expect((await send()).code).toBe('CODE_LIMITED')
+      rpc.mockResolvedValue({ data: 'email_changed', error: null })
+      expect((await send()).code).toBe('EMAIL_CHANGED')
+      rpc.mockResolvedValue({ data: null, error: null })
       expect((await send()).code).toBe('CODE_LIMITED')
       vi.stubEnv('RESEND_API_KEY', '')
       expect((await send()).code).toBe('CODE_UNAVAILABLE')
