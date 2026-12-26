@@ -115,7 +115,8 @@ h1{
 .msg.success{color:var(--green)}
 `
 
-export default function LoginPage() {
+/** Prijava administratora poveznicom iz emaila. Ne stvara nove račune. */
+export default function AdminLogin({ destination }) {
   const supabase = createClient()
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
@@ -131,14 +132,17 @@ export default function LoginPage() {
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: {
-        emailRedirectTo: `${window.location.origin}/admin-pragovi`,
+        // Sesiju iz poveznice stvara /auth/callback; admin stranica to ne radi.
+        emailRedirectTo: `${window.location.origin}/auth/callback?redirect=${encodeURIComponent(destination)}`,
+        shouldCreateUser: false,
       },
     })
 
-    if (error) {
-      setError(error.message || 'Greška pri slanju magic linka.')
+    // Nepostojeći račun ne razlikujemo od postojećeg.
+    if (error && error.code !== 'otp_disabled') {
+      setError('Slanje poveznice nije uspjelo. Pokušaj ponovno.')
     } else {
-      setMessage('Magic link je poslan na tvoj email.')
+      setMessage('Ako račun postoji, poveznica za prijavu poslana je na taj email.')
     }
 
     setLoading(false)
@@ -175,6 +179,10 @@ export default function LoginPage() {
               {loading ? 'Šaljem...' : 'Pošalji magic link'}
             </button>
           </form>
+
+          <p className="msg">
+            Tražiš prijavu za učenike i roditelje? <a href="/prijava" style={{ color: 'var(--blue)' }}>Prijavi se ovdje</a>
+          </p>
 
           {message ? <div className="msg success">{message}</div> : null}
           {error ? <div className="msg error">{error}</div> : null}
