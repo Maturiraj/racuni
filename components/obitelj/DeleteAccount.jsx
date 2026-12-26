@@ -125,8 +125,8 @@ export default function DeleteAccount({ supabase, user, onDeleted }) {
           {codeSent ? (
             <>
               <label htmlFor="brisanje-kod" style={{ ...muted, display: 'block', marginBottom: 6 }}>Upiši kod koji je stigao na {user.email}. Vrijedi 10 minuta.</label>
-              <input id="brisanje-kod" inputMode="numeric" autoComplete="one-time-code" maxLength={6} style={{ ...input, fontSize: 20, letterSpacing: 6 }}
-                value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} />
+              <input id="brisanje-kod" inputMode="numeric" autoComplete="one-time-code" style={{ ...input, fontSize: 20, letterSpacing: 6 }}
+                value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
             </>
           ) : verified ? <p role="status" style={{ ...muted, margin: '0 0 4px' }}>Identitet je potvrđen za <strong>{user.email}</strong>. Na taj email šaljemo kod za brisanje.</p> : (
             <>

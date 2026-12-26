@@ -84,7 +84,8 @@ describe('brisanje na /racun', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Kod nije točan')
     expect(screen.getByLabelText(/Upiši kod/).value).toBe('')
     code = 'CODE_INVALID'
-    await enterCode()
+    await enterCode('123 456')
+    expect(calls.at(-1)[1].code).toBe('123456')
     await screen.findByRole('button', { name: 'Pošalji kod' })
     expect(mocks.auth.signOut).not.toHaveBeenCalled()
   })
