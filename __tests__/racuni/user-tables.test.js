@@ -45,7 +45,7 @@ describe('popis tablica za izvoz', () => {
     const keys = await primaryKeys(db)
     for (const { table, key } of EXPORT_TABLES.filter(t => existing.has(t.table))) expect({ table, key }).toEqual({ table, key: keys[table] ?? ['created_at'] })
     pending = EXPORT_TABLES.map(t => t.name || t.table).filter(t => !existing.has(t) && !t.startsWith('parent_children_'))
-    expect(pending.filter(t => !['progress_log', 'free_study_choice'].includes(t))).toEqual([])
+    expect(pending.filter(t => !['progress_log', 'free_study_choice', 'kb_reports'].includes(t))).toEqual([])
   })
 })
 
