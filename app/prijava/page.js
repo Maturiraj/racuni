@@ -4,6 +4,7 @@ import { useState, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { isParentLinkingV2Enabled } from '@/lib/config/featureFlags'
+import { prijavaNacin } from '@/lib/auth/prijavaNacin'
 import { enabledProviders } from '@/lib/auth/providers'
 import { continueUrl, isInvitePath, safeRedirect } from '@/lib/auth/redirects'
 import ProviderIcon from '@/components/auth/ProviderIcon'
@@ -18,7 +19,7 @@ function PrijavaContent() {
   // Uz poziv u obitelj ulogu određuje sam poziv, pa se ovdje ne bira.
   const canPickRole = isParentLinkingV2Enabled() && !fromInvite
 
-  const [mode,     setMode]     = useState('login')   // 'login' | 'register'
+  const [mode,     setMode]     = useState(() => prijavaNacin(params)) // 'login' | 'register'
   const [role,     setRole]     = useState('student') // 'student' | 'parent'
   const [email,    setEmail]    = useState('')
   const [password, setPassword] = useState('')
