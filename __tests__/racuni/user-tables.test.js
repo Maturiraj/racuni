@@ -20,7 +20,7 @@ afterAll(() => db?.close())
 
 // Kolone koje izvoz pokriva, u obliku tablica.kolona.
 const covered = () => new Set([
-  ...EXPORT_TABLES.filter(t => !t.byEmail).map(t => `${t.table}.${t.column.split('.')[0]}`), ...Object.keys(NOT_EXPORTED)])
+  ...EXPORT_TABLES.map(t => `${t.table}.${t.column.split('.')[0]}`), ...Object.keys(NOT_EXPORTED)])
 
 describe('popis tablica za izvoz', () => {
   const missing = async () => (await userColumns(db, Object.keys(NOT_EXPORTED)))
@@ -45,7 +45,7 @@ describe('popis tablica za izvoz', () => {
     const keys = await primaryKeys(db)
     for (const { table, key } of EXPORT_TABLES.filter(t => existing.has(t.table))) expect({ table, key }).toEqual({ table, key: keys[table] ?? ['created_at'] })
     pending = EXPORT_TABLES.map(t => t.name || t.table).filter(t => !existing.has(t) && !t.startsWith('parent_children_'))
-    expect(pending.filter(t => !['progress_log', 'rank_list_subscriptions'].includes(t))).toEqual([])
+    expect(pending.filter(t => t !== 'progress_log')).toEqual([])
   })
 })
 
@@ -112,22 +112,6 @@ describe('GET /api/account/export', () => {
     expect(podaci.family_invites).toHaveLength(1)
     for (const secret of [PUSH_KEY, PUSH_AUTH, 'HASH']) expect(text).not.toContain(secret)
     expect(text).not.toContain(LUKA)
-  })
-  it('prijavu na obavijesti izvozi samo uz potvrđenu adresu računa', async () => {
-    const asked = []
-    const plain = postgrest()
-    mocks.admin.mockReturnValue({ from: table => {
-      if (table !== 'rank_list_subscriptions') return plain.from(table)
-      const api = { select: () => api, order: () => api, eq: (...args) => { asked.push(args); return api },
-        range: async () => ({ data: [{ id: 'r', email: 'ana@x.hr', confirm_token_hash: 'TAJNO' }], error: null }) }
-      return api
-    } })
-    const read = async () => JSON.parse(await (await GET()).text()).podaci.rank_list_subscriptions
-    expect(await read()).toEqual([{ id: 'r', email: 'ana@x.hr' }])
-    expect(asked).toEqual([['email', 'ana@x.hr']])
-    mocks.server.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { ...user, email_confirmed_at: null } } }) } })
-    expect(await read()).toEqual([])
-    expect(asked).toHaveLength(1)
   })
   it('tablicu koja još ne postoji navodi, a kvar ne prikriva', async () => {
     mocks.admin.mockReturnValue(postgrest({ reminders: () => ({ code: 'PGRST205', message: 'nema' }) }))

@@ -10,10 +10,8 @@ const PAGE = 1000 // supabase/config.toml: max_rows
 // Migracija još nije primijenjena: tablice nema, pa nema ni podataka.
 const MISSING_TABLE = new Set(['42P01', 'PGRST205'])
 
-async function readPage(db, { table, select = '*', column, byEmail, key, omit = [] }, user, from) {
-  // Nepotvrđena adresa može biti tuđa.
-  if (byEmail && !(user.email && user.email_confirmed_at)) return []
-  let query = db.from(table).select(select).eq(column, byEmail ? user.email.toLowerCase() : user.id)
+async function readPage(db, { table, select = '*', column, key, omit = [] }, userId, from) {
+  let query = db.from(table).select(select).eq(column, userId)
   for (const col of key) query = query.order(col)
   const { data, error } = await query.range(from, from + PAGE - 1)
   if (error) throw Object.assign(new Error(`${table}: ${error.message}`), { code: error.code })
@@ -34,7 +32,7 @@ async function* exportText(db, user) {
   for (const entry of EXPORT_TABLES) {
     const name = entry.name || entry.table
     let page
-    try { page = await readPage(db, entry, user, 0) } catch (error) {
+    try { page = await readPage(db, entry, user.id, 0) } catch (error) {
       if (!MISSING_TABLE.has(error.code)) throw error
       unavailable.push(name)
       continue
@@ -45,7 +43,7 @@ async function* exportText(db, user) {
       yield (from ? ',' : '') + page.map(row => JSON.stringify(row)).join(',')
       if (page.length < PAGE) break
       from += PAGE
-      page = await readPage(db, entry, user, from)
+      page = await readPage(db, entry, user.id, from)
     }
     yield ']'
   }
