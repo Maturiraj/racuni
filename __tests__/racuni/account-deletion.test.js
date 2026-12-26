@@ -7,7 +7,7 @@ vi.mock('@/lib/stripe', () => ({ getStripe: mocks.stripe }))
 
 import { POST } from '@/app/api/account/delete/route'
 import { GET as callback } from '@/app/auth/callback/route'
-import { recentlyAuthenticated, willRenew } from '@/lib/auth/accountDeletion'
+import { recentlyAuthenticated, recentlyLinkedIdentity, willRenew } from '@/lib/auth/accountDeletion'
 
 const ID = '00000000-0000-4000-8000-000000000001'
 const user = { id: ID, email: 'ana@x.hr' }
@@ -15,7 +15,7 @@ const now = () => Math.floor(Date.now() / 1000)
 const fresh = () => [{ method: 'password', timestamp: now() - 30 }]
 const missing = Object.assign(new Error('No such'), { code: 'resource_missing' })
 
-let deleteUser, getUserById, signOut
+let deleteUser, getUserById, signOut, expire
 function session({ who = user, sub = ID, amr = fresh() } = {}) {
   signOut = vi.fn().mockResolvedValue({ error: null })
   mocks.server.mockResolvedValue({ auth: {
@@ -29,10 +29,12 @@ function database(rows = [], error = null) {
   })
 }
 // subs: pretplate po kupcu; customers: kupci s istim emailom
-function stripe({ subs = {}, customers = [], retrieve } = {}) {
+function stripe({ subs = {}, customers = [], retrieve, open = [], stuck = false } = {}) {
+  expire = vi.fn(async () => { if (stuck) throw new Error('x') })
   const list = async function* (items) { yield* items }
   mocks.stripe.mockReturnValue({
     customers: { list: () => list(customers) },
+    checkout: { sessions: { list: () => list(open), expire, retrieve: async () => ({ status: stuck || 'expired' }) } },
     subscriptions: { list: ({ customer }) => list(subs[customer] || []), retrieve: retrieve || vi.fn().mockRejectedValue(missing) },
   })
 }
@@ -70,6 +72,16 @@ describe('tko smije obrisati račun', () => {
     expect(await post(undefined, { 'sec-fetch-site': 'cross-site' })).toMatchObject({ status: 403 })
     expect(deleteUser).not.toHaveBeenCalled()
   })
+  it('tek povezana prijava ne potvrđuje identitet', async () => {
+    const ago = h => new Date(Date.now() - h * 3600_000).toISOString()
+    const linked = (h, account = 1000) => ({ ...user, created_at: ago(account), identities: [{ created_at: ago(account) }, { created_at: ago(h) }] })
+    session({ who: linked(1), amr: [{ method: 'oauth', timestamp: now() }] })
+    expect(await post()).toMatchObject({ status: 403, code: 'LINK_TOO_RECENT' })
+    expect(deleteUser).not.toHaveBeenCalled()
+    expect(recentlyLinkedIdentity(linked(25))).toBe(false)
+    // Tek otvoren račun smije se odmah obrisati.
+    expect(recentlyLinkedIdentity(linked(1, 1))).toBe(false)
+  })
   it('nedavna prijava vrijedi 10 minuta', () => {
     const at = (method, ago) => recentlyAuthenticated({ amr: [{ method, timestamp: now() - ago }] })
     expect(at('oauth', 599)).toBe(true)
@@ -93,6 +105,15 @@ describe('pretplata', () => {
     expect((await post()).code).toBe('SUBSCRIPTION_ACTIVE')
     expect(deleteUser).not.toHaveBeenCalled()
   })
+  it('gasi otvorenu kupnju prije brisanja, a ako ne uspije, ne briše', async () => {
+    database([row('inactive')]); stripe({ open: [{ id: 'cs_1' }] })
+    expect((await post()).status).toBe(200)
+    expect(expire).toHaveBeenCalledWith('cs_1')
+    deleteUser.mockClear()
+    stripe({ open: [{ id: 'cs_1' }], stuck: 'open' })
+    expect((await post()).code).toBe('BILLING_UNKNOWN')
+    expect(deleteUser).not.toHaveBeenCalled()
+  })
   it('tuđi kupac s istim emailom ne blokira', async () => {
     stripe({ customers: [{ id: 'cus_9', metadata: { user_id: 'drugi' } }], subs: { cus_9: [active] } })
     expect((await post()).status).toBe(200)
@@ -104,6 +125,7 @@ describe('pretplata', () => {
   })
   it.each([
     ['active', {}, true], ['trialing', {}, true], ['past_due', {}, true], ['unpaid', {}, true], ['incomplete', {}, true],
+    ['past_due', { cancel_at_period_end: true }, true],
     ['canceled', {}, false], ['incomplete_expired', {}, false],
     ['active', { cancel_at: 100, current_period_end: 100 }, false],
     ['active', { cancel_at: 300, items: { data: [{ current_period_end: 100 }] } }, true],
