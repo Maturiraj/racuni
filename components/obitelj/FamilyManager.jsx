@@ -8,19 +8,21 @@ import { ErrorNote, button, ghost, input, muted, small } from './ui'
 
 const ROLE = { parent: 'Roditelj', student: 'Student' }
 
-/** Obiteljski račun i popis roditelja s uvidom, koji se osvježi kad se članovi promijene. */
+/** Obiteljski račun i popis roditelja s uvidom. Promjena u jednom osvježi drugi. */
 export default function FamilyManager({ onChange }) {
-  const [version, setVersion] = useState(0)
+  const [membersVersion, setMembersVersion] = useState(0)
+  const [accessVersion, setAccessVersion] = useState(0)
   return (
     <>
-      <Members onChange={() => { setVersion(v => v + 1); onChange?.() }} />
-      <ParentAccess key={version} />
+      <Members key={`m${membersVersion}`} onChange={onChange} onRemove={() => setAccessVersion(v => v + 1)} />
+      {/* Ukidanje uvida briše i pozive na čekanju, pa se i članovi učitavaju iznova. */}
+      <ParentAccess key={`a${accessVersion}`} onChange={() => { setMembersVersion(v => v + 1); onChange?.() }} />
     </>
   )
 }
 
 /** Članovi, pozivi i izlazak iz obiteljskog računa. Isti za roditelja i studenta. */
-function Members({ onChange }) {
+function Members({ onChange, onRemove }) {
   const [family, setFamily] = useState(null)
   const [link, setLink] = useState(null)
   const [copied, setCopied] = useState(false)
@@ -69,6 +71,7 @@ function Members({ onChange }) {
     run(async () => {
       await familyFetch(`/api/family?user_id=${member.user_id}`, { method: 'DELETE' })
       setLink(null)
+      onRemove()
     })
   }
   const copy = async () => {

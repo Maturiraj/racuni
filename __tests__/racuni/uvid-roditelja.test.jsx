@@ -12,17 +12,22 @@ import { DELETE, GET } from '@/app/api/family/links/route'
 
 const ID = '10000000-0000-4000-8000-000000000001'
 const family = { role: 'student', invites: [], members: [{ user_id: 'u1', role: 'student', is_me: true, name: 'Ana' }] }
-let links, calls, fail
+let links, calls, fail, invites
 beforeEach(() => {
   links = [{ id: ID, name: 'Mama', linked_at: '2026-12-01T10:00:00Z' }, { id: ID.replace(/1$/, '2'), name: 'Tata', linked_at: '2026-12-02T10:00:00Z' }]
   calls = []
   fail = null
+  invites = []
   vi.stubGlobal('confirm', vi.fn(() => true))
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     calls.push(`${init.method} ${url}`)
     if (fail && calls.at(-1).startsWith(fail)) return Response.json({ error: 'Kvar.' }, { status: 500 })
-    if (!url.startsWith('/api/family/links')) return Response.json({ data: family })
-    if (init.method === 'DELETE') { links = links.filter(l => !url.endsWith(l.id)); return Response.json({ data: true }) }
+    if (url === '/api/family/invites') {
+      invites = [{ id: 'p', role: 'parent', expires_at: '2027-01-01' }]
+      return Response.json({ data: { id: 'p', token: 't' } })
+    }
+    if (!url.startsWith('/api/family/links')) return Response.json({ data: { ...family, invites } })
+    if (init.method === 'DELETE') { links = links.filter(l => !url.endsWith(l.id)); invites = []; return Response.json({ data: true }) }
     return Response.json({ data: links })
   }))
 })
@@ -40,6 +45,21 @@ describe('uvid roditelja na /obitelj', () => {
     expect(calls).toContain(`DELETE /api/family/links?id=${ID}`)
     expect(screen.queryByRole('button', { name: 'Ukini uvid: Mama' })).toBeNull()
     await button('Tata')
+  })
+  it('ukidanje uvida miče s ekrana pozive koje je baza obrisala', async () => {
+    const onChange = vi.fn()
+    render(<FamilyManager onChange={onChange} />)
+    await button('Mama')
+    fireEvent.click(screen.getByRole('button', { name: 'Izradi link za roditelja' }))
+    await screen.findByLabelText('Link poziva')
+    await screen.findByRole('button', { name: 'Opozovi' })
+    onChange.mockClear()
+    fireEvent.click(await button('Mama'))
+    await waitFor(() => expect(screen.queryByLabelText('Link poziva')).toBeNull())
+    await screen.findByText('Ana (ti)')
+    expect(screen.queryByRole('button', { name: 'Opozovi' })).toBeNull()
+    expect(screen.getByRole('status').textContent).toBe('Uvid je ukinut: Mama.')
+    expect(onChange).toHaveBeenCalledTimes(1)
   })
   it('neuspjeh ne prikazuje kao ukinut uvid', async () => {
     fail = 'DELETE /api/family/links'

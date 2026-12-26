@@ -7,7 +7,7 @@ import { ErrorNote, muted, small } from './ui'
 const API = '/api/family/links'
 
 /** Učenik vidi tko ima uvid u njegov napredak i može ga ukinuti. Bez veza se ne prikazuje. */
-export default function ParentAccess() {
+export default function ParentAccess({ onChange }) {
   const [links, setLinks] = useState([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -22,12 +22,13 @@ export default function ParentAccess() {
   }, [])
 
   const remove = async (link) => {
-    if (!window.confirm(`Ukinuti uvid: ${link.name}? Više neće vidjeti tvoju aktivnost, napredak ni ciljeve. Zajednički plan, ako ga imate, ostaje.`)) return
+    if (!window.confirm(`Ukinuti uvid: ${link.name}? Više neće vidjeti tvoju aktivnost, napredak ni ciljeve. Zajednički plan, ako ga imate, ostaje, a tvoji neiskorišteni pozivi roditeljima prestaju vrijediti.`)) return
     setBusy(true); setError(null); setRemoved(null)
     try {
       await familyFetch(`${API}?id=${link.id}`, { method: 'DELETE' })
       setLinks(current => current.filter(l => l.id !== link.id))
       setRemoved(link.name)
+      onChange?.()
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
 
