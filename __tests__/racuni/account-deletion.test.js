@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({ server: vi.fn(), admin: vi.fn(), stripe: vi.fn() }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.server }))
@@ -6,6 +6,8 @@ vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: mocks.admin }))
 vi.mock('@/lib/stripe', () => ({ getStripe: mocks.stripe }))
 
 import { POST } from '@/app/api/account/delete/route'
+import { POST as sendCode } from '@/app/api/account/delete/kod/route'
+import { hashCode } from '@/lib/auth/deletionCode'
 import { GET as callback } from '@/app/auth/callback/route'
 import { recentlyAuthenticated, recentlyLinkedIdentity, willRenew } from '@/lib/auth/accountDeletion'
 
@@ -15,7 +17,7 @@ const now = () => Math.floor(Date.now() / 1000)
 const fresh = () => [{ method: 'password', timestamp: now() - 30 }]
 const missing = Object.assign(new Error('No such'), { code: 'resource_missing' })
 
-let deleteUser, getUserById, signOut, expire
+let deleteUser, getUserById, signOut, expire, rpc, order
 function session({ who = user, sub = ID, amr = fresh() } = {}) {
   signOut = vi.fn().mockResolvedValue({ error: null })
   mocks.server.mockResolvedValue({ auth: {
@@ -25,6 +27,7 @@ function session({ who = user, sub = ID, amr = fresh() } = {}) {
 function database(rows = [], error = null) {
   mocks.admin.mockReturnValue({
     from: () => ({ select: () => ({ eq: async (_, id) => ({ data: id === ID ? rows : [], error }) }) }),
+    rpc,
     auth: { admin: { deleteUser, getUserById } },
   })
 }
@@ -38,8 +41,8 @@ function stripe({ subs = {}, customers = [], retrieve, open = [], stuck = false 
     subscriptions: { list: ({ customer }) => list(subs[customer] || []), retrieve: retrieve || vi.fn().mockRejectedValue(missing) },
   })
 }
-const post = async (body = { user_id: ID, confirm: true }, headers = {}) => {
-  const res = await POST(new Request('http://x/api/account/delete', { method: 'POST', headers, body: JSON.stringify(body) }))
+const post = async (body = { user_id: ID, confirm: true, code: '123456' }, headers = {}, route = POST) => {
+  const res = await route(new Request('http://x/api/account/delete', { method: 'POST', headers, body: JSON.stringify(body) }))
   return { status: res.status, ...(await res.json()) }
 }
 const row = (status = 'active') => ({ status, stripe_customer_id: 'cus_1', stripe_subscription_id: 'sub_1' })
@@ -47,9 +50,15 @@ const active = { id: 'sub_1', status: 'active', cancel_at_period_end: false }
 
 beforeEach(() => {
   vi.unstubAllEnvs()
-  vi.stubEnv('STRIPE_SECRET_KEY', 'test')
+  for (const [k, v] of Object.entries({ STRIPE_SECRET_KEY: 'test', RESEND_API_KEY: 'k', UNSUBSCRIBE_SECRET: 'u' })) vi.stubEnv(k, v)
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  deleteUser = vi.fn().mockResolvedValue({ data: {}, error: null })
+  order = []
+  rpc = vi.fn(async (name, args) => {
+    order.push(name)
+    if (name === 'issue_account_deletion_code') return { data: true, error: null }
+    return { data: args.p_code_hash === hashCode(ID, '123456') && args.p_user_id === ID ? 'ok' : 'wrong', error: null }
+  })
+  deleteUser = vi.fn(async () => { order.push('delete'); return { data: {}, error: null } })
   getUserById = vi.fn()
   session(); database(); stripe()
 })
@@ -87,6 +96,75 @@ describe('tko smije obrisati račun', () => {
     expect(at('oauth', 599)).toBe(true)
     expect(at('oauth', 700)).toBe(false)
     expect(at('password', -3600)).toBe(false)
+  })
+})
+
+describe('kod s emaila', () => {
+  it('provjerava se neposredno prije brisanja', async () => {
+    expect((await post()).status).toBe(200)
+    expect(order).toEqual(['use_account_deletion_code', 'delete'])
+  })
+  it.each([undefined, '', '12345', '1234567', 123456, ['123456'], 'abcdef'])('bez ispravnog oblika (%j) ne dira bazu', async code => {
+    expect((await post({ user_id: ID, confirm: true, code })).code).toBe('CODE_WRONG')
+    expect(order).toEqual([])
+  })
+  it.each([['wrong', 'CODE_WRONG'], ['invalid', 'CODE_INVALID'], [null, 'CODE_INVALID']])('%s ne briše', async (data, code) => {
+    rpc.mockResolvedValue({ data, error: null })
+    expect(await post()).toMatchObject({ status: 403, code })
+    expect(deleteUser).not.toHaveBeenCalled()
+  })
+  it('kvar provjere ne briše', async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: 'x' } })
+    expect((await post()).status).toBe(500)
+    vi.stubEnv('UNSUBSCRIBE_SECRET', '')
+    expect((await post()).code).toBe('CODE_UNAVAILABLE')
+    expect(deleteUser).not.toHaveBeenCalled()
+  })
+  it('odbijena pretplata ne troši kod', async () => {
+    database([row()]); stripe({ subs: { cus_1: [active] } })
+    expect((await post()).code).toBe('SUBSCRIPTION_ACTIVE')
+    expect(order).toEqual([])
+  })
+  it('prijava pri brisanju smije biti starija za trajanje koda', async () => {
+    session({ amr: [{ method: 'password', timestamp: now() - 900 }] })
+    expect((await post()).status).toBe(200)
+    expect((await post(undefined, {}, sendCode)).code).toBe('REAUTH_REQUIRED')
+  })
+
+  describe('slanje', () => {
+    const send = () => post({ user_id: ID, confirm: true }, {}, sendCode)
+    let mail
+    beforeEach(() => {
+      mail = vi.fn(async () => new Response('{}'))
+      vi.stubGlobal('fetch', mail)
+    })
+    afterEach(() => vi.unstubAllGlobals())
+
+    it('šalje na email računa, a u bazu i odgovor ide samo otisak', async () => {
+      const res = await send()
+      expect(res).toEqual({ status: 200, data: { sent: true } })
+      const message = JSON.parse(mail.mock.calls[0][1].body)
+      const code = message.text.match(/\b\d{6}\b/)[0]
+      expect(message.to).toBe('ana@x.hr')
+      expect(message.subject).not.toContain(code)
+      expect(rpc).toHaveBeenCalledWith('issue_account_deletion_code', { p_user_id: ID, p_code_hash: hashCode(ID, code) })
+      expect(hashCode('drugi', code)).not.toBe(hashCode(ID, code))
+    })
+    it('ne šalje bez nedavne prijave, uz pretplatu, preko granice ni bez postavki', async () => {
+      session({ amr: null })
+      expect((await send()).code).toBe('REAUTH_REQUIRED')
+      session(); database([row()]); stripe({ subs: { cus_1: [active] } })
+      expect((await send()).code).toBe('SUBSCRIPTION_ACTIVE')
+      database(); stripe(); rpc.mockResolvedValue({ data: false, error: null })
+      expect((await send()).code).toBe('CODE_LIMITED')
+      vi.stubEnv('RESEND_API_KEY', '')
+      expect((await send()).code).toBe('CODE_UNAVAILABLE')
+      expect(mail).not.toHaveBeenCalled()
+    })
+    it('neuspjelo slanje ne prikazuje kao uspjeh', async () => {
+      mail.mockResolvedValue(new Response('{}', { status: 500 }))
+      expect((await send()).code).toBe('CODE_NOT_SENT')
+    })
   })
 })
 

@@ -16,7 +16,7 @@ const PROMPT = {
 }
 
 /**
- * Trajno brisanje računa: posljedice → potvrda identiteta → brisanje. Nakon
+ * Trajno brisanje računa: posljedice → potvrda identiteta → kod s emaila → brisanje. Nakon
  * potvrde kod pružatelja korisnik se vraća na /racun?brisanje=<id>.
  */
 export default function DeleteAccount({ supabase, user, onDeleted }) {
@@ -25,6 +25,8 @@ export default function DeleteAccount({ supabase, user, onDeleted }) {
   const [verified, setVerified] = useState(returned === user.id)
   const [understood, setUnderstood] = useState(false)
   const [password, setPassword] = useState('')
+  const [codeSent, setCodeSent] = useState(false)
+  const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(returned && returned !== user.id
     ? { text: 'Prijava je izvršena drugim računom, pa ništa nije obrisano. Prijavi se računom koji želiš obrisati.' } : null)
@@ -35,15 +37,30 @@ export default function DeleteAccount({ supabase, user, onDeleted }) {
     return identity && enabled.has(p.id) ? [{ ...p, identity }] : []
   })
 
+  const request = (url, extra) => familyFetch(url, { method: 'POST', body: { user_id: user.id, confirm: true, ...extra } })
+  const refused = (e, silent) => {
+    if (e.code === 'REAUTH_REQUIRED') { setVerified(false); setCodeSent(false) }
+    if (e.code === 'CODE_INVALID' || e.code === 'NOT_DELETED') setCodeSent(false)
+    setCode('')
+    setError(e.status ? { text: e.message, cancel: e.code === 'SUBSCRIPTION_ACTIVE' } : { text: silent })
+  }
+
+  const sendCode = async () => {
+    try {
+      await request('/api/account/delete/kod')
+      setCodeSent(true)
+    } catch (e) {
+      refused(e, 'Nismo dobili odgovor. Pokušaj ponovno za minutu.')
+      // Kod je možda ipak stigao, pa ga treba moći upisati.
+      if (['CODE_LIMITED', 'CODE_NOT_SENT'].includes(e.code)) setCodeSent(true)
+    }
+  }
+
   const remove = async () => {
     try {
-      await familyFetch('/api/account/delete', { method: 'POST', body: { user_id: user.id, confirm: true } })
+      await request('/api/account/delete', { code })
     } catch (e) {
-      if (e.code === 'REAUTH_REQUIRED') setVerified(false)
-      setError(e.status
-        ? { text: e.message, cancel: e.code === 'SUBSCRIPTION_ACTIVE' }
-        : { text: 'Nismo dobili odgovor, pa ne znamo je li račun obrisan. Osvježi stranicu: ako te vrati na prijavu, račun je obrisan.' })
-      setBusy(false)
+      refused(e, 'Nismo dobili odgovor, pa ne znamo je li račun obrisan. Osvježi stranicu: ako te vrati na prijavu, račun je obrisan.')
       return
     }
     // Napredak spremljen na uređaju ne smije prijeći na sljedeći račun.
@@ -52,21 +69,26 @@ export default function DeleteAccount({ supabase, user, onDeleted }) {
     onDeleted()
   }
 
-  const submit = async (event) => {
-    event.preventDefault()
-    setBusy(true); setError(null)
-    if (!verified) {
-      const { error: e } = await supabase.auth.signInWithPassword({ email: user.email, password })
-      setPassword('')
-      if (e) {
-        setError({ text: e.code === 'invalid_credentials' || e.message?.includes('Invalid login') ? 'Pogrešna lozinka. Ništa nije obrisano.' : 'Potvrda nije uspjela. Ništa nije obrisano.' })
-        setBusy(false)
-        return
-      }
-      setVerified(true)
-    }
-    await remove()
+  const signIn = async () => {
+    const { error: e } = await supabase.auth.signInWithPassword({ email: user.email, password })
+    setPassword('')
+    if (!e) { setVerified(true); return true }
+    setError({ text: e.code === 'invalid_credentials' || e.message?.includes('Invalid login') ? 'Pogrešna lozinka. Ništa nije obrisano.' : 'Potvrda nije uspjela. Ništa nije obrisano.' })
+    return false
   }
+
+  const act = async (work) => {
+    setBusy(true); setError(null)
+    try { await work() } finally { setBusy(false) }
+  }
+  const submit = (event) => {
+    event.preventDefault()
+    return act(async () => {
+      if (codeSent) await remove()
+      else if (verified || await signIn()) await sendCode()
+    })
+  }
+  const ready = understood && (codeSent ? /^\d{6}$/.test(code) : verified || password)
 
   const confirmWith = async ({ id, phrase, identity }) => {
     setBusy(true); setError(null)
@@ -100,23 +122,29 @@ export default function DeleteAccount({ supabase, user, onDeleted }) {
             Razumijem da je brisanje trajno.
           </label>
 
-          {verified ? <p role="status" style={{ ...muted, margin: '0 0 4px' }}>Identitet je potvrđen za <strong>{user.email}</strong>.</p> : (
+          {codeSent ? (
             <>
-              <label htmlFor="brisanje-lozinka" style={{ ...muted, display: 'block', marginBottom: 6 }}>Za potvrdu upiši lozinku računa {user.email}</label>
+              <label htmlFor="brisanje-kod" style={{ ...muted, display: 'block', marginBottom: 6 }}>Upiši kod koji je stigao na {user.email}. Vrijedi 10 minuta.</label>
+              <input id="brisanje-kod" inputMode="numeric" autoComplete="one-time-code" maxLength={6} style={{ ...input, fontSize: 20, letterSpacing: 6 }}
+                value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} />
+            </>
+          ) : verified ? <p role="status" style={{ ...muted, margin: '0 0 4px' }}>Identitet je potvrđen za <strong>{user.email}</strong>. Na taj email šaljemo kod za brisanje.</p> : (
+            <>
+              <label htmlFor="brisanje-lozinka" style={{ ...muted, display: 'block', marginBottom: 6 }}>Za potvrdu upiši lozinku računa {user.email}. Zatim ti na taj email šaljemo kod.</label>
               <input id="brisanje-lozinka" type="password" autoComplete="current-password" style={{ ...input, fontSize: 16 }}
                 value={password} onChange={e => setPassword(e.target.value)} />
             </>
           )}
-          <button type="submit" style={{ ...danger, opacity: busy || !understood || !(verified || password) ? 0.5 : 1 }}
-            disabled={busy || !understood || !(verified || password)}>
-            {busy ? 'Pričekaj…' : 'Trajno obriši račun'}
+          <button type="submit" style={{ ...danger, opacity: busy || !ready ? 0.5 : 1 }} disabled={busy || !ready}>
+            {busy ? 'Pričekaj…' : codeSent ? 'Trajno obriši račun' : 'Pošalji kod'}
           </button>
+          {codeSent && <button type="button" style={{ ...ghost, marginTop: 8 }} disabled={busy} onClick={() => act(sendCode)}>Pošalji novi kod</button>}
           {!verified && providers.map(p => (
             <button key={p.id} type="button" style={{ ...ghost, marginTop: 8 }} disabled={busy} onClick={() => confirmWith(p)}>
               Nemam lozinku, potvrdi {p.phrase}
             </button>
           ))}
-          <button type="button" style={{ ...ghost, marginTop: 8 }} disabled={busy} onClick={() => { setOpen(false); setError(null) }}>Odustani</button>
+          <button type="button" style={{ ...ghost, marginTop: 8 }} disabled={busy} onClick={() => { setOpen(false); setCodeSent(false); setCode(''); setError(null) }}>Odustani</button>
         </form>
       )}
       {error && (

@@ -19,14 +19,20 @@ beforeEach(() => {
     signOut: vi.fn().mockResolvedValue({ error: null }),
   })
   calls = []
-  reply = () => Response.json({ data: { deleted: true } })
-  vi.stubGlobal('fetch', vi.fn(async (url, init) => { calls.push([url, init?.body && JSON.parse(init.body)]); return reply() }))
+  reply = url => Response.json({ data: url.endsWith('/kod') ? { sent: true } : { deleted: true } })
+  vi.stubGlobal('fetch', vi.fn(async (url, init) => { calls.push([url, init?.body && JSON.parse(init.body)]); return reply(url) }))
   window.localStorage.setItem('napredak', '1')
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 const click = async name => fireEvent.click(await screen.findByRole('button', { name }))
-const submit = () => screen.getByRole('button', { name: 'Trajno obriši račun' })
+const submit = () => screen.getByRole('button', { name: /^(Pošalji kod|Trajno obriši račun)$/ })
+const KOD = '/api/account/delete/kod', BRISI = '/api/account/delete'
+const enterCode = async (code = '123456') => {
+  fireEvent.change(await screen.findByLabelText(/Upiši kod/), { target: { value: code } })
+  fireEvent.click(submit())
+}
+const afterCode = answer => url => (url === KOD ? Response.json({ data: { sent: true } }) : answer())
 const open = async () => { render(<LinkedLogins />); await click('Obriši račun…') }
 const fill = () => {
   fireEvent.click(screen.getByRole('checkbox'))
@@ -35,7 +41,7 @@ const fill = () => {
 }
 
 describe('brisanje na /racun', () => {
-  it('traži potvrdu i lozinku, briše, odjavljuje i čisti uređaj', async () => {
+  it('traži potvrdu, lozinku i kod, briše, odjavljuje i čisti uređaj', async () => {
     await open()
     expect(submit().disabled).toBe(true)
     fireEvent.click(screen.getByRole('checkbox'))
@@ -43,9 +49,13 @@ describe('brisanje na /racun', () => {
     fireEvent.click(screen.getByRole('checkbox'))
     fill()
     fireEvent.click(submit())
+    await screen.findByLabelText(/Upiši kod/)
+    expect(calls).toEqual([[KOD, { user_id: 'u1', confirm: true }]])
+    expect(submit().disabled).toBe(true)
+    await enterCode()
     await screen.findByText('Račun je obrisan')
     expect(mocks.auth.signInWithPassword).toHaveBeenCalledWith({ email: 'ana@x.hr', password: 'lozinka' })
-    expect(calls).toEqual([['/api/account/delete', { user_id: 'u1', confirm: true }]])
+    expect(calls[1]).toEqual([BRISI, { user_id: 'u1', confirm: true, code: '123456' }])
     expect(mocks.auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
     expect(window.localStorage.getItem('napredak')).toBeNull()
   })
@@ -63,9 +73,20 @@ describe('brisanje na /racun', () => {
     expect(mocks.auth.signOut).not.toHaveBeenCalled()
   })
   it('bez odgovora ne tvrdi ni uspjeh ni neuspjeh', async () => {
-    reply = () => { throw new TypeError('network') }
-    await open(); fill(); fireEvent.click(submit())
+    reply = afterCode(() => { throw new TypeError('network') })
+    await open(); fill(); fireEvent.click(submit()); await enterCode()
     expect((await screen.findByRole('alert')).textContent).toContain('ne znamo je li račun obrisan')
+  })
+  it('pogrešan kod traži ponovni upis, a potrošen novi kod', async () => {
+    let code = 'CODE_WRONG'
+    reply = afterCode(() => Response.json({ error: 'Kod nije točan.', code }, { status: 403 }))
+    await open(); fill(); fireEvent.click(submit()); await enterCode()
+    expect((await screen.findByRole('alert')).textContent).toContain('Kod nije točan')
+    expect(screen.getByLabelText(/Upiši kod/).value).toBe('')
+    code = 'CODE_INVALID'
+    await enterCode()
+    await screen.findByRole('button', { name: 'Pošalji kod' })
+    expect(mocks.auth.signOut).not.toHaveBeenCalled()
   })
   it('potvrda Googleom vraća na zadnji korak istog računa', async () => {
     await open()
