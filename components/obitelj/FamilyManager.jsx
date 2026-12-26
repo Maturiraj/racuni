@@ -3,12 +3,24 @@
 import { useCallback, useEffect, useState } from 'react'
 import { familyFetch } from '@/lib/family/client'
 import { INVITE_PREFIX } from '@/lib/auth/redirects'
+import ParentAccess from './ParentAccess'
 import { ErrorNote, button, ghost, input, muted, small } from './ui'
 
 const ROLE = { parent: 'Roditelj', student: 'Student' }
 
-/** Članovi, pozivi i izlazak iz obiteljskog računa. Isti za roditelja i studenta. */
+/** Obiteljski račun i popis roditelja s uvidom, koji se osvježi kad se članovi promijene. */
 export default function FamilyManager({ onChange }) {
+  const [version, setVersion] = useState(0)
+  return (
+    <>
+      <Members onChange={() => { setVersion(v => v + 1); onChange?.() }} />
+      <ParentAccess key={version} />
+    </>
+  )
+}
+
+/** Članovi, pozivi i izlazak iz obiteljskog računa. Isti za roditelja i studenta. */
+function Members({ onChange }) {
   const [family, setFamily] = useState(null)
   const [link, setLink] = useState(null)
   const [copied, setCopied] = useState(false)
