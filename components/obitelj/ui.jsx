@@ -18,7 +18,7 @@ export const muted = { fontSize: 13, color: 'var(--muted)', lineHeight: 1.6 }
 
 export function Screen({ title, children }) {
   return (
-    <main style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px 20px', background: 'var(--bg)' }}>
+    <main style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '88px 20px 24px', background: 'var(--bg)' }}>
       <div style={{
         width: '100%', maxWidth: 480, borderRadius: 28, padding: '32px 28px',
         background: 'rgba(255,255,255,.03)', border: '1px solid rgba(255,255,255,.08)',
