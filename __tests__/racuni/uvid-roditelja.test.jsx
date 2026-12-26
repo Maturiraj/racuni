@@ -12,12 +12,13 @@ import { DELETE, GET } from '@/app/api/family/links/route'
 
 const ID = '10000000-0000-4000-8000-000000000001'
 const family = { role: 'student', invites: [], members: [{ user_id: 'u1', role: 'student', is_me: true, name: 'Ana' }] }
-let links, calls, fail, invites
+let links, calls, fail, invites, stale
 beforeEach(() => {
   links = [{ id: ID, name: 'Mama', linked_at: '2026-12-01T10:00:00Z' }, { id: ID.replace(/1$/, '2'), name: 'Tata', linked_at: '2026-12-02T10:00:00Z' }]
   calls = []
   fail = null
   invites = []
+  stale = false
   vi.stubGlobal('confirm', vi.fn(() => true))
   vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
     calls.push(`${init.method} ${url}`)
@@ -27,6 +28,7 @@ beforeEach(() => {
       return Response.json({ data: { id: 'p', token: 't' } })
     }
     if (!url.startsWith('/api/family/links')) return Response.json({ data: { ...family, invites } })
+    if (init.method === 'DELETE' && stale) return Response.json({ data: false })
     if (init.method === 'DELETE') { links = links.filter(l => !url.endsWith(l.id)); invites = []; return Response.json({ data: true }) }
     return Response.json({ data: links })
   }))
@@ -68,6 +70,19 @@ describe('uvid roditelja na /obitelj', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Kvar.')
     expect(screen.queryByRole('status')).toBeNull()
     await button('Mama')
+  })
+  it('zastarjeli popis osvježi, a uvid ne proglasi ukinutim', async () => {
+    render(<FamilyManager />)
+    await button('Mama')
+    links = [{ ...links[0], id: ID.replace(/1$/, '9') }]
+    stale = true
+    fireEvent.click(await button('Mama'))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/promijenio/)
+    expect(screen.queryByRole('status')).toBeNull()
+    stale = false
+    fireEvent.click(await button('Mama'))
+    await screen.findByRole('status')
+    expect(calls).toContain(`DELETE /api/family/links?id=${ID.replace(/1$/, '9')}`)
   })
   it('bez veza se ne prikazuje, a nedostupan popis javlja', async () => {
     links = []

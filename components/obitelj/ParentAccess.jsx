@@ -25,7 +25,13 @@ export default function ParentAccess({ onChange }) {
     if (!window.confirm(`Ukinuti uvid: ${link.name}? Više neće vidjeti tvoju aktivnost, napredak ni ciljeve. Zajednički plan, ako ga imate, ostaje, a tvoji neiskorišteni pozivi roditeljima prestaju vrijediti.`)) return
     setBusy(true); setError(null); setRemoved(null)
     try {
-      await familyFetch(`${API}?id=${link.id}`, { method: 'DELETE' })
+      const done = await familyFetch(`${API}?id=${link.id}`, { method: 'DELETE' })
+      if (!done) {
+        // Popis na ekranu je zastario; veza je možda ponovno stvorena.
+        setLinks(await familyFetch(API))
+        setError('Popis se u međuvremenu promijenio. Provjeri ga i pokušaj ponovno.')
+        return
+      }
       setLinks(current => current.filter(l => l.id !== link.id))
       setRemoved(link.name)
       onChange?.()
