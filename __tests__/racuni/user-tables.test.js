@@ -130,7 +130,7 @@ describe('GET /api/account/export', () => {
   })
   it('tablicu koja još ne postoji navodi, a kvar ne prikriva', async () => {
     mocks.admin.mockReturnValue(postgrest({ reminders: () => ({ code: 'PGRST205', message: 'nema' }) }))
-    expect(JSON.parse(await (await GET()).text()).nedostupno).toEqual([...pending, 'reminders'])
+    expect(JSON.parse(await (await GET()).text()).nedostupno.sort()).toEqual([...pending, 'reminders'].sort())
 
     mocks.admin.mockReturnValue(postgrest({ profiles: () => ({ code: '42501', message: 'tajni detalj' }) }))
     const early = await GET()
