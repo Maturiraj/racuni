@@ -10,6 +10,7 @@ import { migratedDatabase, primaryKeys, userColumns } from './tablice-korisnika.
 
 const ANA = '00000000-0000-4000-8000-000000000001'
 const LUKA = '00000000-0000-4000-8000-000000000002'
+const PUSH_KEY = 'B' + 'A'.repeat(86), PUSH_AUTH = 'Q'.repeat(22)
 const user = { id: ANA, email: 'Ana@x.hr', email_confirmed_at: '2026-01-01', user_metadata: { full_name: 'Ana' }, identities: [{ provider: 'google', identity_data: { email: 'ana@x.hr' } }] }
 
 let db
@@ -77,7 +78,7 @@ describe('GET /api/account/export', () => {
   beforeAll(async () => {
     await db.exec(`insert into auth.users (id, email) values ('${ANA}', 'ana@x.hr'), ('${LUKA}', 'luka@x.hr');`)
     for (const u of [ANA, LUKA]) await db.exec(`
-      insert into push_subscriptions (user_id, endpoint, p256dh, auth_key) values ('${u}', 'e-${u}', 'TAJNI-KLJUC', 'TAJNA');
+      insert into push_subscriptions (user_id, endpoint, p256dh, auth_key) values ('${u}', 'https://fcm.googleapis.com/fcm/send/${u}', '${PUSH_KEY}', '${PUSH_AUTH}');
       with f as (insert into family_accounts (created_by) values ('${u}') returning id)
         insert into family_invites (family_id, created_by, role, token_hash) select id, '${u}', 'parent', 'HASH-${u}' from f;
       with p as (insert into study_plans (user_id) values ('${u}') returning id) insert into plan_weeks (plan_id) select id from p;
@@ -109,7 +110,7 @@ describe('GET /api/account/export', () => {
     expect(podaci.plan_weeks[0]).not.toHaveProperty('study_plans')
     expect(podaci.push_subscriptions).toHaveLength(1)
     expect(podaci.family_invites).toHaveLength(1)
-    expect(text).not.toMatch(/TAJN|HASH/)
+    for (const secret of [PUSH_KEY, PUSH_AUTH, 'HASH']) expect(text).not.toContain(secret)
     expect(text).not.toContain(LUKA)
   })
   it('prijavu na obavijesti izvozi samo uz potvrđenu adresu računa', async () => {
