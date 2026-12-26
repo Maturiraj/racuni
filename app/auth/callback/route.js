@@ -43,8 +43,8 @@ export async function GET(request) {
     }
   }
 
-  // Neuspjelo povezivanje dodatne prijave: korisnik je i dalje prijavljen.
-  if (redirect === '/racun') {
+  // Neuspjelo povezivanje ili potvrda identiteta: korisnik je i dalje prijavljen.
+  if (redirect === '/racun' || redirect.startsWith('/racun?')) {
     const code = encodeURIComponent(searchParams.get('error_code') || 'link_failed')
     return NextResponse.redirect(`${base}/racun?error=${code}`)
   }

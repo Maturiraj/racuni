@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { SOCIAL_PROVIDERS, enabledProviders } from '@/lib/auth/providers'
 import ProviderIcon from '@/components/auth/ProviderIcon'
+import DeleteAccount from './DeleteAccount'
 import ExportData from './ExportData'
 import { ErrorNote, Screen, muted, small } from './ui'
 
@@ -18,16 +19,15 @@ const message = code => ERRORS[code] || 'Povezivanje nije uspjelo. Pokušaj pono
 export default function LinkedLogins() {
   const params = useSearchParams()
   const [supabase] = useState(() => createClient())
-  const [identities, setIdentities] = useState(null)
-  const [email, setEmail] = useState('')
+  const [user, setUser] = useState(null)
+  const [deleted, setDeleted] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(params.get('error') ? message(params.get('error')) : null)
 
   const load = useCallback(async () => {
     const { data, error: e } = await supabase.auth.getUser()
     if (e) throw e
-    setEmail(data.user.email || '')
-    setIdentities(data.user.identities || [])
+    setUser(data.user)
   }, [supabase])
 
   useEffect(() => {
@@ -35,8 +35,7 @@ export default function LinkedLogins() {
     supabase.auth.getUser().then(({ data, error: e }) => {
       if (!active) return
       if (e) { setError('Podatke nije moguće učitati.'); return }
-      setEmail(data.user.email || '')
-      setIdentities(data.user.identities || [])
+      setUser(data.user)
     })
     return () => { active = false }
   }, [supabase])
@@ -60,6 +59,17 @@ export default function LinkedLogins() {
     } catch { setError('Uklanjanje nije uspjelo. Pokušaj ponovno.') } finally { setBusy(false) }
   }
 
+  if (deleted) {
+    return (
+      <Screen title="Račun je obrisan">
+        <p role="status" style={muted}>Račun i svi podaci uz njega trajno su obrisani. Hvala na povjerenju.</p>
+        <p style={{ ...muted, marginTop: 16 }}><a href="/" style={{ color: 'var(--blue)' }}>Na početnu</a></p>
+      </Screen>
+    )
+  }
+
+  const email = user?.email
+  const identities = user && (user.identities || [])
   const available = new Set(enabledProviders().map(p => p.id))
   // Bez druge prijave uklanjanje bi zaključalo račun; to odbija i Supabase.
   const canUnlink = (identities?.length ?? 0) > 1
@@ -92,6 +102,7 @@ export default function LinkedLogins() {
         <a href="/zaboravljena-lozinka" style={{ color: 'var(--blue)' }}>Postavi ili promijeni lozinku</a>
       </p>
       <ExportData />
+      {user && <DeleteAccount supabase={supabase} user={user} onDeleted={() => setDeleted(true)} />}
     </Screen>
   )
 }
