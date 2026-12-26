@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { resolvePostLoginPath } from '@/lib/auth/postLogin'
+import { appUrl } from '@/lib/auth/appUrl'
 import { safeRedirect } from '@/lib/auth/redirects'
 
 export const dynamic = 'force-dynamic'
@@ -14,6 +15,6 @@ export async function GET(request) {
   const path = user
     ? await resolvePostLoginPath({ supabase, user, redirect })
     : `/prijava?redirect=${encodeURIComponent(redirect)}`
-  const base = process.env.NODE_ENV === 'development' ? origin : (process.env.NEXT_PUBLIC_URL || origin)
+  const base = process.env.NODE_ENV === 'development' ? origin : appUrl(origin)
   return NextResponse.redirect(`${base}${path}`)
 }
