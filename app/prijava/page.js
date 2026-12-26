@@ -4,6 +4,7 @@ import { useState, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { isParentLinkingV2Enabled } from '@/lib/config/featureFlags'
+import { appUrl } from '@/lib/auth/appUrl'
 import { enabledProviders } from '@/lib/auth/providers'
 import { continueUrl, isInvitePath, safeRedirect } from '@/lib/auth/redirects'
 import ProviderIcon from '@/components/auth/ProviderIcon'
@@ -32,13 +33,12 @@ function PrijavaContent() {
     setLoading(true); setError(null)
     try {
       if (mode === 'register') {
-        const appUrl = process.env.NEXT_PUBLIC_APP_URL || window.location.origin
         const { error: e } = await supabase.auth.signUp({
           email,
           password,
           options: {
             data: { full_name: name, ...(fromInvite ? {} : { role: canPickRole ? role : 'student' }) },
-            emailRedirectTo: `${appUrl}/auth/callback?redirect=${encodeURIComponent(redirect)}`,
+            emailRedirectTo: `${appUrl(window.location.origin)}/auth/callback?redirect=${encodeURIComponent(redirect)}`,
           },
         })
         if (e) throw e

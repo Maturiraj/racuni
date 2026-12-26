@@ -1,5 +1,6 @@
 import { callFamilyRpc, familyJson, readBody } from '@/lib/family/api'
 import { sendFamilyInvite } from '@/lib/email/familyInvite'
+import { appUrl } from '@/lib/auth/appUrl'
 import { INVITE_PREFIX } from '@/lib/auth/redirects'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -19,7 +20,7 @@ export async function POST(request) {
 
   const { data } = await response.json()
   // Ne gradi link iz Host headera; to je adresa koju šaljemo trećoj osobi.
-  const base = process.env.NEXT_PUBLIC_URL || process.env.NEXT_PUBLIC_APP_URL || 'https://maturiraj.hr'
+  const base = appUrl()
   const emailed = await sendFamilyInvite({
     to, inviterName: data.inviter_name, role: data.role, url: `${base}${INVITE_PREFIX}${data.token}`,
   })

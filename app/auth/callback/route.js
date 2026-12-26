@@ -5,6 +5,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { resolvePostLoginPath } from '@/lib/auth/postLogin'
+import { appUrl } from '@/lib/auth/appUrl'
 import { safeRedirect } from '@/lib/auth/redirects'
 
 export async function GET(request) {
@@ -17,7 +18,7 @@ export async function GET(request) {
 
   // Sigurnost: ne gradi odredište iz spoofabilnog `x-forwarded-host` headera.
   // U produkciji koristi konfiguriranu kanonsku domenu; lokalno request origin.
-  const base = process.env.NODE_ENV === 'development' ? origin : (process.env.NEXT_PUBLIC_URL || origin)
+  const base = process.env.NODE_ENV === 'development' ? origin : appUrl(origin)
 
   if (code) {
     const cookieStore = await cookies()

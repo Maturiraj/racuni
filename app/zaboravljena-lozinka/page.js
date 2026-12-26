@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { appUrl } from '@/lib/auth/appUrl'
 
 export default function ZaboravljenaLozinkaPage() {
   const router   = useRouter()
@@ -17,10 +18,8 @@ export default function ZaboravljenaLozinkaPage() {
     if (!email) { setError('Upiši email adresu.'); return }
     setLoading(true); setError(null)
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || window.location.origin
-
     const { error: e } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${appUrl}/nova-lozinka`,
+      redirectTo: `${appUrl(window.location.origin)}/nova-lozinka`,
     })
 
     if (e) {
