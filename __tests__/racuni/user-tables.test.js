@@ -10,7 +10,7 @@ import { migratedDatabase, primaryKeys, userColumns } from './tablice-korisnika.
 
 const ANA = '00000000-0000-4000-8000-000000000001'
 const LUKA = '00000000-0000-4000-8000-000000000002'
-const user = { id: ANA, email: 'ana@x.hr', user_metadata: { full_name: 'Ana' }, identities: [{ provider: 'google', identity_data: { email: 'ana@x.hr' } }] }
+const user = { id: ANA, email: 'Ana@x.hr', email_confirmed_at: '2026-01-01', user_metadata: { full_name: 'Ana' }, identities: [{ provider: 'google', identity_data: { email: 'ana@x.hr' } }] }
 
 let db
 let pending = [] // tablice kojih u ovoj bazi još nema
@@ -19,7 +19,7 @@ afterAll(() => db?.close())
 
 // Kolone koje izvoz pokriva, u obliku tablica.kolona.
 const covered = () => new Set([
-  ...EXPORT_TABLES.map(t => `${t.table}.${t.column.split('.')[0]}`), ...Object.keys(NOT_EXPORTED)])
+  ...EXPORT_TABLES.filter(t => !t.byEmail).map(t => `${t.table}.${t.column.split('.')[0]}`), ...Object.keys(NOT_EXPORTED)])
 
 describe('popis tablica za izvoz', () => {
   const missing = async () => (await userColumns(db, Object.keys(NOT_EXPORTED)))
@@ -44,7 +44,7 @@ describe('popis tablica za izvoz', () => {
     const keys = await primaryKeys(db)
     for (const { table, key } of EXPORT_TABLES.filter(t => existing.has(t.table))) expect({ table, key }).toEqual({ table, key: keys[table] ?? ['created_at'] })
     pending = EXPORT_TABLES.map(t => t.name || t.table).filter(t => !existing.has(t) && !t.startsWith('parent_children_'))
-    expect(pending.filter(t => t !== 'progress_log')).toEqual([])
+    expect(pending.filter(t => !['progress_log', 'rank_list_subscriptions'].includes(t))).toEqual([])
   })
 })
 
@@ -101,7 +101,7 @@ describe('GET /api/account/export', () => {
     expect(res.headers.get('cache-control')).toBe('private, no-store')
     const text = await res.text()
     const { racun, podaci, nedostupno } = JSON.parse(text)
-    expect(racun).toMatchObject({ id: ANA, email: 'ana@x.hr' })
+    expect(racun).toMatchObject({ id: ANA, email: 'Ana@x.hr' })
     expect(Object.keys(podaci)).toEqual(EXPORT_TABLES.map(t => t.name || t.table).filter(t => !pending.includes(t)))
     expect(nedostupno).toEqual(pending)
     expect(new Set(podaci.checklist_progress.map(r => r.item_id)).size).toBe(2300)
@@ -111,6 +111,22 @@ describe('GET /api/account/export', () => {
     expect(podaci.family_invites).toHaveLength(1)
     expect(text).not.toMatch(/TAJN|HASH/)
     expect(text).not.toContain(LUKA)
+  })
+  it('prijavu na obavijesti izvozi samo uz potvrđenu adresu računa', async () => {
+    const asked = []
+    const plain = postgrest()
+    mocks.admin.mockReturnValue({ from: table => {
+      if (table !== 'rank_list_subscriptions') return plain.from(table)
+      const api = { select: () => api, order: () => api, eq: (...args) => { asked.push(args); return api },
+        range: async () => ({ data: [{ id: 'r', email: 'ana@x.hr', confirm_token_hash: 'TAJNO' }], error: null }) }
+      return api
+    } })
+    const read = async () => JSON.parse(await (await GET()).text()).podaci.rank_list_subscriptions
+    expect(await read()).toEqual([{ id: 'r', email: 'ana@x.hr' }])
+    expect(asked).toEqual([['email', 'ana@x.hr']])
+    mocks.server.mockResolvedValue({ auth: { getUser: async () => ({ data: { user: { ...user, email_confirmed_at: null } } }) } })
+    expect(await read()).toEqual([])
+    expect(asked).toHaveLength(1)
   })
   it('tablicu koja još ne postoji navodi, a kvar ne prikriva', async () => {
     mocks.admin.mockReturnValue(postgrest({ reminders: () => ({ code: 'PGRST205', message: 'nema' }) }))
