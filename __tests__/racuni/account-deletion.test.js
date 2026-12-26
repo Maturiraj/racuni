@@ -196,6 +196,11 @@ describe('pretplata', () => {
     expect((await post()).code).toBe('BILLING_UNKNOWN')
     expect(deleteUser).not.toHaveBeenCalled()
   })
+  it.each(['active', 'held'])('ne briše kad je pretplata u bazi %s, a Stripe je ne poznaje', async status => {
+    database([row(status)]); stripe({ subs: { cus_1: [] } })
+    expect((await post()).code).toBe('BILLING_UNKNOWN')
+    expect(deleteUser).not.toHaveBeenCalled()
+  })
   it('tuđi kupac s istim emailom ne blokira', async () => {
     stripe({ customers: [{ id: 'cus_9', metadata: { user_id: 'drugi' } }], subs: { cus_9: [active] } })
     expect((await post()).status).toBe(200)
