@@ -13,6 +13,14 @@ export default function ProviderIcon({ id, size = 18 }) {
       <path fill="#fff" d="M13.4 24v-8.6h2.9l.5-3.4h-3.4V9.8c0-.9.5-1.8 1.9-1.8h1.6V5.100s-1.400-.2-2.700-.2c-2.700 0-4.500 1.700-4.500 4.700V12H6.700v3.400h3V24z"/>
     </svg>
   )
+  if (id === 'azure') return (
+    <svg width={size} height={size} viewBox="0 0 21 21" aria-hidden="true">
+      {['#f25022','#7fba00','#00a4ef','#ffb900'].map((fill,i) =>
+        <rect key={fill} x={i % 2 * 11} y={i > 1 ? 11 : 0} width="10" height="10" fill={fill} />
+      )}
+    </svg>
+  )
+  if (id !== 'discord') return null
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <rect x="1" y="4" width="22" height="16" rx="7" fill="#5865F2"/>
