@@ -1,0 +1,6 @@
+namespace prijava
+
+/// Select the screen from the first decoded nacin query parameter.
+pub fn prijava_nacin(nacin: str) -> str {
+    if nacin == "registracija" { "register" } else { "login" }
+}
