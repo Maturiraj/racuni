@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import { SOCIAL_PROVIDERS, enabledProviders } from '@/lib/auth/providers'
 import ProviderIcon from '@/components/auth/ProviderIcon'
 import { ErrorNote, Screen, muted, small } from './ui'
+import RoleSettings from './RoleSettings'
 
 const ERRORS = {
   identity_already_exists: 'Ta je prijava već povezana s drugim Maturiraj računom.',
@@ -87,6 +88,7 @@ export default function LinkedLogins() {
         )
       })}
       <ErrorNote>{error}</ErrorNote>
+      <RoleSettings />
       <p style={{ ...muted, marginTop: 16 }}>
         <a href="/zaboravljena-lozinka" style={{ color: 'var(--blue)' }}>Postavi ili promijeni lozinku</a>
       </p>
