@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { SOCIAL_PROVIDERS, enabledProviders } from '@/lib/auth/providers'
+import { SOCIAL_PROVIDERS, enabledProviders, oauthOptions } from '@/lib/auth/providers'
 import ProviderIcon from '@/components/auth/ProviderIcon'
 import { ErrorNote, Screen, muted, small } from './ui'
 
@@ -44,7 +44,7 @@ export default function LinkedLogins() {
     setBusy(true); setError(null)
     const { error: e } = await supabase.auth.linkIdentity({
       provider,
-      options: { redirectTo: `${window.location.origin}/auth/callback?redirect=%2Fracun` },
+      options: oauthOptions(provider, `${window.location.origin}/auth/callback?redirect=%2Fracun`),
     })
     if (e) { setError(message(e.code)); setBusy(false) }
   }
